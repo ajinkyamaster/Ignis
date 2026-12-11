@@ -1,5 +1,7 @@
 # Ignis validation log — 2026-10-23
 
+> Historical validation notes for earlier builds. The current app is guest-only; references to Google sign-in and saved account history describe the previous version.
+
 Historical record: see [FINAL_AUDIT.md](FINAL_AUDIT.md) for the latest results. Temporary local servers were stopped after the final audit.
 
 ## Phase 1 storage benchmark

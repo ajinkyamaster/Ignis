@@ -7,6 +7,7 @@ from app.llm.roles.analyzer import analyze
 from app.llm.roles.reviewer import review
 from app.llm.roles.synthesizer import synthesize
 from app.llm.router import ModelUnavailable
+from app.llm.limits import LLMBudgetExceeded
 from app.pipeline.embedder import encode
 from app.pipeline import corpus_search, github_search, readme_prep
 from app.pipeline.matrix_math import build_coverage_matrix, evidence_supports_feature, minimum_strong_coverage
@@ -150,8 +151,10 @@ async def run(profile: AnalyzerOutput, idea: str, mode: str, problem_statement: 
                 continue
             logger.exception('Reviewer providers unavailable after batch %s', batch_index + 1)
             matrix = build_coverage_matrix(profile.features, judgments, candidates, mode)
-            yield 'review_unavailable', {'message': 'Reviewer providers are rate-limited or could not accept the request. '
-                                                    'Screened projects are listed below, but have not all been reviewed. Try again after provider quota resets.',
+            message = (str(exc) if isinstance(exc, LLMBudgetExceeded) else
+                       'Reviewer providers are rate-limited or could not accept the request. '
+                       'Screened projects are listed below, but have not all been reviewed. Try again after provider quota resets.')
+            yield 'review_unavailable', {'message': message,
                                          'matrix': matrix, 'reviewed_candidates': len(judgments),
                                          'screened_candidates': len(evidence), 'partial': partial}
             return
@@ -210,10 +213,12 @@ async def run(profile: AnalyzerOutput, idea: str, mode: str, problem_statement: 
                                     'strong_match_count': sum(c['label'] == 'Strong' for c in matrix['cards']),
                                     'coverage_counts': matrix['counts'],
                                     'uncovered_features': matrix['uncovered_features'], 'candidates': compact})
-    except ModelUnavailable:
+    except ModelUnavailable as exc:
         logger.exception('Synthesizer providers unavailable')
-        yield 'synthesis_unavailable', {'message': 'Projects were reviewed, but the verdict model is temporarily unavailable. '
-                                                  'The evidence cards and coverage matrix remain available.',
+        message = (str(exc) if isinstance(exc, LLMBudgetExceeded) else
+                   'Projects were reviewed, but the verdict model is temporarily unavailable. '
+                   'The evidence cards and coverage matrix remain available.')
+        yield 'synthesis_unavailable', {'message': message,
                                         'matrix': matrix, 'partial': partial}
         return
     yield 'synthesis_finished', {'direction': verdict.verdict_direction}

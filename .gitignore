@@ -17,3 +17,6 @@ backend/final_live_audit/
 backend/eval_pairs_review.csv
 backend/eval_pairs_provisional.jsonl
 backend/role_validation.jsonl
+frontend/test-results/
+frontend/playwright-report/
+frontend/tsconfig.tsbuildinfo

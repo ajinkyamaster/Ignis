@@ -1,5 +1,7 @@
 # Ignis final local audit — 2026-10-24
 
+> Historical report for the previous account-enabled version. The current app is guest-only; account and history routes described below have been removed. Retrieval and model-stage findings remain useful as dated audit evidence.
+
 ## Scope and method
 
 This audit exercised the planned Analyzer → source retrieval and README preparation → Reviewer → code-computed feature matrix → Synthesizer workflow. Explain was checked separately because it runs only after selecting a repository. Full-flow cases used the configured Groq, Gemini, GitHub, and PostgreSQL services. API tests used FastAPI's ASGI transport; signed-in cases simulated Google's ID-token verification while exercising the real account, quota, and history tables. A real browser Google login was not performed.

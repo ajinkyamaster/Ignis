@@ -9,9 +9,7 @@ from collections.abc import Callable
 import httpx
 from pydantic import BaseModel, ValidationError
 from app.config import settings
-
-class ModelUnavailable(RuntimeError):
-    pass
+from app.llm.limits import ModelUnavailable, LLMBudgetExceeded, daily_call_budget, role_cache
 
 logger = logging.getLogger(__name__)
 provider_events: ContextVar[Callable[[str, dict], None] | None] = ContextVar('provider_events', default=None)
@@ -84,6 +82,11 @@ def strict_schema(model: type[BaseModel]) -> dict:
 
 async def structured(role: str, system: str, payload: dict, schema: type[BaseModel],
                      validate_result: Callable[[BaseModel], None] | None = None):
+    cache_key = role_cache.key(role, system, payload, schema)
+    cached = role_cache.get(cache_key)
+    if cached is not None:
+        emit_provider_event('provider_cache_hit', {'role': role})
+        return cached
     primary = ([('gemini', settings.reviewer_model), ('groq', settings.reviewer_fallback_model),
                 ('groq', settings.reasoning_model)] if role == 'reviewer' else
                [('groq', settings.reasoning_model), ('gemini', settings.reviewer_model),
@@ -106,8 +109,6 @@ async def structured(role: str, system: str, payload: dict, schema: type[BaseMod
                 await asyncio.sleep(cooldown)
             for attempt in range(2):
                 try:
-                    logger.info('LLM request role=%s provider=%s model=%s attempt=%s', role, provider, model, attempt + 1)
-                    emit_provider_event('provider_call_started', {'role': role, 'provider': provider, 'model': model, 'attempt': attempt + 1})
                     corrections = {
                         'analyzer': 'Use literal Unicode → arrows in core_workflow, contiguous feature IDs, and distinct search queries.',
                         'reviewer': 'Return exactly one judgment for every supplied candidate_id, with no missing, duplicate, or invented IDs.',
@@ -121,16 +122,24 @@ async def structured(role: str, system: str, payload: dict, schema: type[BaseMod
                             'model': model, 'temperature': 0,
                             'response_format': {'type': 'json_schema', 'json_schema': {'name': schema.__name__, 'strict': True, 'schema': output_schema}},
                             'messages': [{'role': 'system', 'content': system + correction}, {'role': 'user', 'content': json.dumps(provider_payload)}]}
+                        daily_call_budget.reserve()
+                        logger.info('LLM request role=%s provider=%s model=%s attempt=%s', role, provider, model, attempt + 1)
+                        emit_provider_event('provider_call_started', {'role': role, 'provider': provider, 'model': model, 'attempt': attempt + 1})
                         response = await client.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {key}'}, json=request_body)
                         if response.status_code == 400 and 'response_format' in response.text.lower():
                             # Some Groq models reject strict schema mode; JSON object mode
                             # still goes through the same Pydantic and semantic validators.
                             request_body['response_format'] = {'type': 'json_object'}
+                            daily_call_budget.reserve()
                             emit_provider_event('provider_format_fallback', {'role': role, 'provider': provider, 'model': model})
+                            emit_provider_event('provider_call_started', {'role': role, 'provider': provider, 'model': model, 'attempt': attempt + 1})
                             response = await client.post('https://api.groq.com/openai/v1/chat/completions', headers={'Authorization': f'Bearer {key}'}, json=request_body)
                         response.raise_for_status()
                         raw = response.json()['choices'][0]['message']['content']
                     else:
+                        daily_call_budget.reserve()
+                        logger.info('LLM request role=%s provider=%s model=%s attempt=%s', role, provider, model, attempt + 1)
+                        emit_provider_event('provider_call_started', {'role': role, 'provider': provider, 'model': model, 'attempt': attempt + 1})
                         response = await client.post(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent', params={'key': key}, json={
                             'systemInstruction': {'parts': [{'text': system + (
                                 '\nUse feature IDs 1, 2, 3, etc. in order and a literal input → processing → output workflow.'
@@ -144,6 +153,10 @@ async def structured(role: str, system: str, payload: dict, schema: type[BaseMod
                         validate_result(result)
                     logger.info('LLM validated role=%s provider=%s model=%s', role, provider, model)
                     emit_provider_event('provider_call_succeeded', {'role': role, 'provider': provider, 'model': model})
+                    try:
+                        role_cache.put(cache_key, result)
+                    except Exception:
+                        logger.exception('Could not cache validated LLM response for role=%s', role)
                     return result
                 except (httpx.HTTPError, KeyError, IndexError, ValidationError, ValueError) as exc:
                     status = f' HTTP {exc.response.status_code}' if isinstance(exc, httpx.HTTPStatusError) else ''

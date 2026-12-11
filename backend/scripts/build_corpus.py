@@ -686,13 +686,13 @@ CREATE TABLE IF NOT EXISTS repo_cache (
 );
 CREATE INDEX IF NOT EXISTS repo_cache_expires ON repo_cache(expires_at);
 ALTER TABLE repo_cache ADD COLUMN IF NOT EXISTS tree_complete BOOLEAN NOT NULL DEFAULT FALSE;
-CREATE TABLE IF NOT EXISTS user_accounts (
- id UUID PRIMARY KEY, auth_provider TEXT NOT NULL, auth_subject_id TEXT NOT NULL UNIQUE,
- daily_profiles_used INTEGER NOT NULL DEFAULT 0, daily_analyses_used INTEGER NOT NULL DEFAULT 0,
+CREATE TABLE IF NOT EXISTS guest_usage (
+ guest_key TEXT PRIMARY KEY,
+ daily_profiles_used INTEGER NOT NULL DEFAULT 0,
+ daily_analyses_used INTEGER NOT NULL DEFAULT 0,
  daily_explains_used INTEGER NOT NULL DEFAULT 0,
- quota_reset_date DATE NOT NULL DEFAULT CURRENT_DATE, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+ quota_reset_date DATE NOT NULL DEFAULT CURRENT_DATE
 );
-ALTER TABLE user_accounts ADD COLUMN IF NOT EXISTS daily_profiles_used INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS ingestion_runs (
  id BIGSERIAL PRIMARY KEY, started_at TIMESTAMPTZ NOT NULL DEFAULT now(), finished_at TIMESTAMPTZ,
  trigger_type TEXT NOT NULL, source_name TEXT, added_count INTEGER NOT NULL DEFAULT 0,
