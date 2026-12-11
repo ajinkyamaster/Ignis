@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh Ignis recognized-winner corpus
+Documentation=file:///home/ajinkya/Desktop/Ignis/ignis_app/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Desktop/Ignis/ignis_app/backend
+ExecStart=%h/Desktop/Ignis/ignis_app/.venv/bin/python %h/Desktop/Ignis/ignis_app/backend/scripts/refresh_corpus.py
+Environment=PYTHONUNBUFFERED=1
+TimeoutStartSec=6h

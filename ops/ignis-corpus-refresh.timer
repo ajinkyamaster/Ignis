@@ -1,0 +1,16 @@
+[Unit]
+Description=Refresh Ignis corpus every two months
+
+[Timer]
+OnCalendar=*-01-01 03:00:00
+OnCalendar=*-03-01 03:00:00
+OnCalendar=*-05-01 03:00:00
+OnCalendar=*-07-01 03:00:00
+OnCalendar=*-09-01 03:00:00
+OnCalendar=*-11-01 03:00:00
+Persistent=true
+AccuracySec=1min
+Unit=ignis-corpus-refresh.service
+
+[Install]
+WantedBy=timers.target
