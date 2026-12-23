@@ -1,0 +1,19 @@
+# The API reads the corpus from Postgres; these files are for offline ingestion.
+corpus*.jsonl
+corpus_audit.json
+data/
+eval_*
+final_*
+live_api_audit_*
+retrieval_audit.jsonl
+role_validation.jsonl
+tests/
+*.csv
+*.parquet
+*.db
+*.sqlite*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.refresh.lock
+.env*
